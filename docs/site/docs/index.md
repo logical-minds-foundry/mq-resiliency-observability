@@ -2,4 +2,4 @@
 
 Welcome to the mq-resiliency-observability documentation.
 
-New here? Start with the [Getting Started](getting-started.md) guide to set up the collectors and check your first metrics.
+New here? See the [Getting Started](getting-started.md) page for where to begin.
