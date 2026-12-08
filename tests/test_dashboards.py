@@ -77,26 +77,26 @@ _LAB_LITERALS = [
 
 
 @pytest.mark.parametrize("name", list(_RENDERERS))
-def test_render_is_deterministic(name):
+def test_render_is_deterministic(name: str) -> None:
     render = _RENDERERS[name]
     assert dumps(render(PROFILE)) == dumps(render(PROFILE))
 
 
 @pytest.mark.parametrize("name", list(_RENDERERS))
-def test_no_lab_literal_survives(name):
+def test_no_lab_literal_survives(name: str) -> None:
     text = dumps(_RENDERERS[name](PROFILE))
     for literal in _LAB_LITERALS:
         assert literal not in text, f"{name}: lab literal {literal!r} leaked into the render"
 
 
 @pytest.mark.parametrize("name", list(_RENDERERS))
-def test_profile_datasource_is_threaded_everywhere(name):
+def test_profile_datasource_is_threaded_everywhere(name: str) -> None:
     # the custom Prometheus datasource uid reaches every board (no board assumes "prometheus")
     text = dumps(_RENDERERS[name](PROFILE))
     assert "ds-prom-xyz" in text
 
 
-def test_qm_board_shape():
+def test_qm_board_shape() -> None:
     board = render_qm_board(PROFILE)
     assert board["uid"] == "mqro-qm-acme"
     assert board["tags"] == ["mqro", "qm", "acme-arm"]
@@ -106,7 +106,7 @@ def test_qm_board_shape():
     assert '"templating"' not in text  # the qm board carries no template vars
 
 
-def test_messaging_board_shape():
+def test_messaging_board_shape() -> None:
     board = render_messaging_board(PROFILE)
     assert board["uid"] == "mqro-messaging-acme-arm"
     # the App QM tile drills into the per-QM board uid
@@ -118,7 +118,7 @@ def test_messaging_board_shape():
     assert "app_roundtrip_total" in text
 
 
-def test_cluster_board_shape():
+def test_cluster_board_shape() -> None:
     board = render_cluster_board(PROFILE)
     assert board["uid"] == "mqro-acme-arm-cluster"
     text = dumps(board)
@@ -132,7 +132,7 @@ def test_cluster_board_shape():
     assert "ACME Infra" in text
 
 
-def test_nativeha_board_shape():
+def test_nativeha_board_shape() -> None:
     board = render_nativeha_board(PROFILE)
     assert board["uid"] == "mqro-acme-arm-nativeha"
     assert board["tags"] == ["mqro", "cockpit", "acme-arm"]
@@ -153,7 +153,7 @@ def test_nativeha_board_shape():
     assert "cluster_nha_role_code" in text
 
 
-def test_rdqm_board_shape():
+def test_rdqm_board_shape() -> None:
     board = render_rdqm_board(PROFILE)
     assert board["uid"] == "mqro-acme-arm-rdqm"
     assert board["tags"] == ["mqro", "cockpit", "acme-arm"]
@@ -176,7 +176,7 @@ def test_rdqm_board_shape():
     assert "cluster_rdqm_role_code" in text
 
 
-def test_render_all_keys_by_uid():
+def test_render_all_keys_by_uid() -> None:
     boards = render_all(PROFILE)
     assert set(boards) == {
         "mqro-qm-acme",
@@ -192,7 +192,7 @@ def test_render_all_keys_by_uid():
 # ── DashboardProfile derivations ──────────────────────────────────────────────
 
 
-def test_profile_derivations():
+def test_profile_derivations() -> None:
     assert PROFILE.app_qm == "ACMEAPP"
     assert PROFILE.svc_qm == "ZEDQM"
     assert PROFILE.req_queue == "ACME.SVC.REQUEST"
@@ -215,7 +215,7 @@ def test_profile_derivations():
     assert PROFILE.pm_ip_resource == "p_ip_acmedrbd"
 
 
-def test_profile_defaults_and_fallbacks():
+def test_profile_defaults_and_fallbacks() -> None:
     # no log host patterns → the host selector opens up to .*; empty title → slug-derived fallback;
     # empty site members → derived from the group name (`_`→`-` + `.*`).
     minimal = DashboardProfile(
@@ -235,7 +235,7 @@ def test_profile_defaults_and_fallbacks():
     assert minimal.all_members_selector == "left-a.*|right-b.*"
 
 
-def test_profile_is_frozen():
+def test_profile_is_frozen() -> None:
     attr = "slug"
     with pytest.raises(dataclasses.FrozenInstanceError):
         setattr(PROFILE, attr, "other")
@@ -244,28 +244,28 @@ def test_profile_is_frozen():
 # ── primitive toolkit branches not fully driven by the board renders ──────────
 
 
-def test_logs_panel_description_is_optional():
+def test_logs_panel_description_is_optional() -> None:
     with_desc = prim.logs_panel("t", "{}", "loki", 0, description="a note")
     without = prim.logs_panel("t", "{}", "loki", 0)
     assert with_desc["description"] == "a note"
     assert "description" not in without
 
 
-def test_timeseries_unit_is_optional():
+def test_timeseries_unit_is_optional() -> None:
     with_unit = prim.timeseries("t", [], "ds", 0, 0, unit="bytes")
     without = prim.timeseries("t", [], "ds", 0, 0)
     assert with_unit["fieldConfig"]["defaults"]["unit"] == "bytes"
     assert "unit" not in without["fieldConfig"]["defaults"]
 
 
-def test_stat_text_mode_name_sets_legend():
+def test_stat_text_mode_name_sets_legend() -> None:
     named = prim.stat("t", "e", "ds", 0, 0, text_mode="name", name_label="ip")
     plain = prim.stat("t", "e", "ds", 0, 0)
     assert named["targets"][0]["legendFormat"] == "{{ip}}"
     assert "legendFormat" not in plain["targets"][0]
 
 
-def test_badge_is_background_coloured_and_sparkline_free():
+def test_badge_is_background_coloured_and_sparkline_free() -> None:
     # the badge is a titleless stat, background-coloured, no sparkline, with the value font capped
     panel = prim.badge("e", "ds", 0, 0, mappings=[], w=4, h=6)
     assert panel["type"] == "stat"
