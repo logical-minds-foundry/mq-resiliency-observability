@@ -21,6 +21,7 @@ dashboard work extends it two ways without reshaping it:
 from __future__ import annotations
 
 import re
+from typing import Any
 
 from mqro import contract
 from mqro.collectors import cluster, nativeha, rdqm
@@ -179,7 +180,7 @@ _RENDERERS = {
 }
 
 
-def test_contract_matches_collector_emission():
+def test_contract_matches_collector_emission() -> None:
     """Bidirectional name-level invariant, per collector: contract names == emitted names."""
     for collector, render in _RENDERERS.items():
         emitted = emitted_metric_names(render())
@@ -189,7 +190,7 @@ def test_contract_matches_collector_emission():
         )
 
 
-def test_emitted_label_keys_match_the_contract():
+def test_emitted_label_keys_match_the_contract() -> None:
     """Every emitted sample of a contract metric carries exactly the declared label keys."""
     for collector, render in _RENDERERS.items():
         text = render()
@@ -200,18 +201,18 @@ def test_emitted_label_keys_match_the_contract():
             )
 
 
-def test_every_renderer_covers_a_known_collector():
+def test_every_renderer_covers_a_known_collector() -> None:
     """Guard the scaffold: each renderer's collector is one the contract actually declares."""
     known = {spec.collector for spec in contract.EMITTED}
     assert set(_RENDERERS) <= known
 
 
-def test_contract_version_is_declared():
+def test_contract_version_is_declared() -> None:
     assert isinstance(contract.CONTRACT_VERSION, str)
-    assert contract.CONTRACT_VERSION
+    assert len(contract.CONTRACT_VERSION) > 0
 
 
-def test_metric_names_all_equals_union_of_collectors():
+def test_metric_names_all_equals_union_of_collectors() -> None:
     # metric_names() with no collector returns the whole contract; per-collector slices union to it
     all_names = contract.metric_names()
     per_collector = set().union(
@@ -221,7 +222,7 @@ def test_metric_names_all_equals_union_of_collectors():
     assert contract.metric_names("no-such-collector") == frozenset()
 
 
-def test_by_collector_partitions_the_contract():
+def test_by_collector_partitions_the_contract() -> None:
     nha = contract.by_collector(contract.NATIVEHA)
     pcmk = contract.by_collector(contract.PACEMAKER)
     rdqm_slice = contract.by_collector(contract.RDQM)
@@ -235,7 +236,7 @@ def test_by_collector_partitions_the_contract():
     assert contract.by_collector("no-such-collector") == ()
 
 
-def test_labels_of_returns_declared_keys_and_raises_when_unknown():
+def test_labels_of_returns_declared_keys_and_raises_when_unknown() -> None:
     assert contract.labels_of("cluster_quorate") == ("node",)
     try:
         contract.labels_of("cluster_does_not_exist")
@@ -245,7 +246,7 @@ def test_labels_of_returns_declared_keys_and_raises_when_unknown():
         raise AssertionError("labels_of should raise KeyError on an undeclared metric")
 
 
-def test_specs_are_well_formed():
+def test_specs_are_well_formed() -> None:
     # every spec has a node label (the per-host label every series carries) and non-empty semantics
     for spec in contract.EMITTED:
         assert spec.labels[0] == "node"
@@ -293,7 +294,7 @@ _EXTERNAL_PREFIXES = ("ibmmq_", "node_", "app_roundtrip_")
 _EXTERNAL_EXACT = frozenset({"up"})
 
 
-def _panel_prom_exprs(board: dict) -> list[str]:
+def _panel_prom_exprs(board: dict[str, Any]) -> list[str]:
     """Every Prometheus PromQL expr a board's panels query, plus its annotation exprs. Loki log
     panels are skipped (their expr is a log selector, not PromQL)."""
     exprs: list[str] = []
@@ -310,7 +311,7 @@ def _panel_prom_exprs(board: dict) -> list[str]:
     return exprs
 
 
-def board_cluster_metrics(board: dict) -> set[str]:
+def board_cluster_metrics(board: dict[str, Any]) -> set[str]:
     """Every ``cluster_*`` (our-family) metric name a board's panels query."""
     found: set[str] = set()
     for expr in _panel_prom_exprs(board):
@@ -318,7 +319,7 @@ def board_cluster_metrics(board: dict) -> set[str]:
     return found
 
 
-def board_selector_names(board: dict) -> set[str]:
+def board_selector_names(board: dict[str, Any]) -> set[str]:
     """Every series-selector metric name (an identifier with a `{` matcher) a board queries."""
     found: set[str] = set()
     for expr in _panel_prom_exprs(board):
@@ -330,7 +331,7 @@ def _is_external(name: str) -> bool:
     return name in _EXTERNAL_EXACT or name.startswith(_EXTERNAL_PREFIXES)
 
 
-def test_board_cluster_metrics_are_all_emitted():
+def test_board_cluster_metrics_are_all_emitted() -> None:
     """Every ``cluster_*`` family a shipped board queries is one the contract declares a collector
     emits — the board→collector half of the consistency invariant."""
     declared = contract.metric_names()
@@ -339,7 +340,7 @@ def test_board_cluster_metrics_are_all_emitted():
         assert used <= declared, f"{uid}: queries un-emitted cluster metrics {used - declared}"
 
 
-def test_board_selectors_are_ours_or_external():
+def test_board_selectors_are_ours_or_external() -> None:
     """Every series selector a board queries is either an OUR (cluster_*) family that must be
     emitted, or a documented-external stock/app family — never an unaccounted third thing."""
     declared = contract.metric_names()
@@ -351,7 +352,7 @@ def test_board_selectors_are_ours_or_external():
                 assert _is_external(name), f"{uid}: selector {name} is neither ours nor external"
 
 
-def test_cluster_board_actually_exercises_the_contract():
+def test_cluster_board_actually_exercises_the_contract() -> None:
     """Guard the harness against passing vacuously: every cluster cockpit must query real cluster_*
     families (a broken render that emits none would otherwise trivially satisfy the subset test),
     while the stock-only boards query none of ours."""
@@ -363,7 +364,7 @@ def test_cluster_board_actually_exercises_the_contract():
     assert board_cluster_metrics(boards[_BOARD_PROFILE.messaging_board_uid]) == set()
 
 
-def test_cockpit_boards_exercise_their_own_families():
+def test_cockpit_boards_exercise_their_own_families() -> None:
     """Each cluster cockpit must actually exercise the metric family it owns — not just the shared
     cluster_* families. Guards the board→collector subset test against a Native-HA or RDQM board
     that renders (subset-clean) while querying none of its slice's own cluster_nha_* /

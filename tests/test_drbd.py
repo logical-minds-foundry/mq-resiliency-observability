@@ -7,7 +7,7 @@ from mqro.collectors import drbd
 FIXTURES = Path(__file__).parent / "fixtures" / "drbd"
 
 
-def test_parse_drbd_extracts_role_disk_conn_and_rpo_tail():
+def test_parse_drbd_extracts_role_disk_conn_and_rpo_tail() -> None:
     # real `drbdsetup status --verbose --statistics` capture (healthy, in-sync, single resource)
     out = drbd.parse_drbd((FIXTURES / "drbd_status.txt").read_text())
     assert set(out) == {"mqlun"}
@@ -19,7 +19,7 @@ def test_parse_drbd_extracts_role_disk_conn_and_rpo_tail():
     assert mqlun["out_of_sync_bytes"] == 0
 
 
-def test_parse_drbd_resync_tail_reads_done_and_out_of_sync():
+def test_parse_drbd_resync_tail_reads_done_and_out_of_sync() -> None:
     # a resyncing resource: done: gives the percentage, out-of-sync the RPO byte lag
     text = (
         "mqlun role:Primary suspended:no\n"
@@ -34,7 +34,7 @@ def test_parse_drbd_resync_tail_reads_done_and_out_of_sync():
     assert mqlun["conn"] == "Connected"
 
 
-def test_parse_drbd_flags_standalone_split_brain():
+def test_parse_drbd_flags_standalone_split_brain() -> None:
     # StandAlone connection == the integrity-light trigger; no done: while disconnected
     text = (
         "mqlun role:Secondary suspended:no\n"
@@ -48,7 +48,7 @@ def test_parse_drbd_flags_standalone_split_brain():
     assert mqlun["out_of_sync_bytes"] == 0
 
 
-def test_parse_drbd_projects_both_ha_and_dr_resources():
+def test_parse_drbd_projects_both_ha_and_dr_resources() -> None:
     # real rdqm capture: two resources (HA qmrdqm across 3 nodes + DR qmrdqm.dr); the blank
     # line between blocks must not start or corrupt a resource, and each block is keyed by its
     # column-0 name.
@@ -68,11 +68,11 @@ def test_parse_drbd_projects_both_ha_and_dr_resources():
     assert dr["resync_pct"] == 100.0
 
 
-def test_parse_drbd_empty_input_yields_no_resources():
+def test_parse_drbd_empty_input_yields_no_resources() -> None:
     assert drbd.parse_drbd("") == {}
 
 
-def test_parse_drbd_column0_line_without_role_is_not_a_resource():
+def test_parse_drbd_column0_line_without_role_is_not_a_resource() -> None:
     # a header/garbage line at column 0 without a role: token must not open a resource block
     # (the role guard on the compound condition), while a following real resource still parses.
     text = "# drbdsetup status\nmqlun role:Primary suspended:no\n  volume:0 minor:0 disk:UpToDate\n"

@@ -1,14 +1,18 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from mqro.collectors import nativeha
 from mqro.config import Profile
 
+if TYPE_CHECKING:
+    import pytest
+
 FIXTURES = Path(__file__).parent / "fixtures" / "nativeha"
 
 
-def test_parse_nativeha_x_extracts_quorum_group_role_and_per_instance_state():
+def test_parse_nativeha_x_extracts_quorum_group_role_and_per_instance_state() -> None:
     # real capture: site-A 3/3, a1 Active, a2/a3 Replica, all in-sync, group is Live
     out = nativeha.parse_nativeha_x((FIXTURES / "dspmq_nativeha_x.txt").read_text())
     assert out["quorum_current"] == 3
@@ -23,7 +27,7 @@ def test_parse_nativeha_x_extracts_quorum_group_role_and_per_instance_state():
     assert set(out["instances"]) == {"nha-rhel-a1", "nha-rhel-a2", "nha-rhel-a3"}
 
 
-def test_parse_nativeha_x_handles_degraded_unknown_and_not_insync():
+def test_parse_nativeha_x_handles_degraded_unknown_and_not_insync() -> None:
     # a degraded snapshot: quorum lost (1/3), the leader Unknown, a replica not in-sync
     text = (
         "QMNAME(QMNATIVE) ROLE(Unknown) INSTANCE(nha-rhel-a1) INSYNC(no) QUORUM(1/3) "
@@ -38,7 +42,7 @@ def test_parse_nativeha_x_handles_degraded_unknown_and_not_insync():
     assert out["instances"]["nha-rhel-a2"]["insync"] is False
 
 
-def test_parse_nativeha_x_without_quorum_line_leaves_summary_none():
+def test_parse_nativeha_x_without_quorum_line_leaves_summary_none() -> None:
     # blank lines + a fields-bearing line that is neither the QUORUM summary nor an instance
     # row (e.g. a replication footer) -> no quorum, no instances (fail-loud: nothing fabricated)
     out = nativeha.parse_nativeha_x("\n  \nREPLICATION(Established) PORT(9414)\n")
@@ -48,7 +52,7 @@ def test_parse_nativeha_x_without_quorum_line_leaves_summary_none():
     assert out["instances"] == {}
 
 
-def test_render_recovery_leader_role_codes_as_healthy_not_unknown():
+def test_render_recovery_leader_role_codes_as_healthy_not_unknown() -> None:
     # the Recovery group's leader reports ROLE(Leader) (CRR replication target) — it must
     # code as 3 (healthy leader), not fall through to 0/Unknown/red (#279 feedback).
     hax = {
@@ -69,7 +73,7 @@ def test_render_recovery_leader_role_codes_as_healthy_not_unknown():
     assert "cluster_resource_owner" not in out
 
 
-def test_parse_nativeha_g_real_capture_live_and_recovery():
+def test_parse_nativeha_g_real_capture_live_and_recovery() -> None:
     # real capture: the leading QMNAME summary line is skipped; the live (local) group reports
     # role+status only (no CONNGRP/INSYNC/BACKLOG -> None); the recovery group carries the CRR
     # facets (connected/in-sync/backlog).
@@ -91,7 +95,7 @@ def test_parse_nativeha_g_real_capture_live_and_recovery():
     }
 
 
-def test_parse_nativeha_g_degraded_recovery_and_unknown_fields():
+def test_parse_nativeha_g_degraded_recovery_and_unknown_fields() -> None:
     # the summary line (has QUORUM) is skipped; a live line missing GRPROLE/GRSTATUS reads
     # Unknown; the recovery group is disconnected, not in-sync, with a backlog.
     text = (
@@ -110,7 +114,7 @@ def test_parse_nativeha_g_degraded_recovery_and_unknown_fields():
     assert out["Recovery"]["status"] == "Abnormal"
 
 
-def test_parse_nativeha_g_skips_summary_and_non_group_lines():
+def test_parse_nativeha_g_skips_summary_and_non_group_lines() -> None:
     # a line without GRPNAME, and the QMNAME summary line (GRPNAME present but QUORUM too)
     out = nativeha.parse_nativeha_g(
         "\nGRPROLE(Live) CONNGRP(yes)\nQMNAME(QMNATIVE) QUORUM(3/3) GRPNAME(Live)\n"
@@ -118,7 +122,7 @@ def test_parse_nativeha_g_skips_summary_and_non_group_lines():
     assert out == {}
 
 
-def test_parse_nativeha_g_tolerates_unknown_backlog_for_waiting_recovery():
+def test_parse_nativeha_g_tolerates_unknown_backlog_for_waiting_recovery() -> None:
     # A recovery group still waiting to be rebased by the live group reports
     # BACKLOG(Unknown) (IBM's documented state). The collector must parse it as
     # backlog=None instead of crashing on int('Unknown') — otherwise the whole
@@ -141,14 +145,14 @@ def test_parse_nativeha_g_tolerates_unknown_backlog_for_waiting_recovery():
     assert 'cluster_nha_group_backlog{node="nha-rhel-b1",group="Recovery"}' not in rendered
 
 
-def test_parse_nativeha_x_tolerates_nonnumeric_quorum():
+def test_parse_nativeha_x_tolerates_nonnumeric_quorum() -> None:
     # defensive: a malformed/non-numeric QUORUM count must not crash the collector (#390)
     out = nativeha.parse_nativeha_x("QMNAME(QMNATIVE) QUORUM(Unknown) GRPROLE(Live)\n")
     assert out["quorum_current"] is None
     assert out["quorum_total"] is None
 
 
-def test_render_emits_quorum_owner_and_per_instance_metrics():
+def test_render_emits_quorum_owner_and_per_instance_metrics() -> None:
     hax = {
         "quorum_current": 3,
         "quorum_total": 3,
@@ -184,7 +188,7 @@ def test_render_emits_quorum_owner_and_per_instance_metrics():
     )
 
 
-def test_render_quorum_lost_and_unknown_leader_branches():
+def test_render_quorum_lost_and_unknown_leader_branches() -> None:
     hax = {
         "quorum_current": 1,
         "quorum_total": 3,
@@ -208,7 +212,7 @@ def test_render_quorum_lost_and_unknown_leader_branches():
     assert "last_write_timestamp" not in out  # empty fresh_sources
 
 
-def test_render_unknown_quorum_omits_quorate():
+def test_render_unknown_quorum_omits_quorate() -> None:
     out = nativeha.render_nativeha_state_prom(
         node="nha-rhel-a1",
         qm="QMNATIVE",
@@ -226,7 +230,7 @@ def test_render_unknown_quorum_omits_quorate():
     assert "cluster_nha_quorum" not in out
 
 
-def test_render_group_metrics_live_omits_absent_crr_facets():
+def test_render_group_metrics_live_omits_absent_crr_facets() -> None:
     # the live group reports role+status only (CRR facets None -> omitted, never faked);
     # the recovery group carries connected/in-sync/backlog.
     grp = {
@@ -265,7 +269,7 @@ def test_render_group_metrics_live_omits_absent_crr_facets():
     assert 'cluster_nha_group_backlog{node="nha-rhel-a1",group="Recovery"} 0' in out
 
 
-def test_render_group_degraded_recovery_emits_zero_and_backlog():
+def test_render_group_degraded_recovery_emits_zero_and_backlog() -> None:
     grp = {
         "Recovery": {
             "role": "Recovery",
@@ -291,7 +295,7 @@ def test_render_group_degraded_recovery_emits_zero_and_backlog():
     )
 
 
-def test_collect_renders_both_sources_fresh(monkeypatch):
+def test_collect_renders_both_sources_fresh(monkeypatch: pytest.MonkeyPatch) -> None:
     xtext = (FIXTURES / "dspmq_nativeha_x.txt").read_text()
     gtext = (FIXTURES / "dspmq_nativeha_g.txt").read_text()
     monkeypatch.setattr(
@@ -303,7 +307,7 @@ def test_collect_renders_both_sources_fresh(monkeypatch):
     assert 'source="nativeha_g"' in body
 
 
-def test_run_writes_textfile_atomically(tmp_path, monkeypatch):
+def test_run_writes_textfile_atomically(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     xtext = (FIXTURES / "dspmq_nativeha_x.txt").read_text()
     gtext = (FIXTURES / "dspmq_nativeha_g.txt").read_text()
     monkeypatch.setattr(
@@ -319,7 +323,9 @@ def test_run_writes_textfile_atomically(tmp_path, monkeypatch):
     assert not (tmp_path / "mqro_nativeha_state.prom.tmp").exists()  # atomic move cleaned up
 
 
-def test_run_marks_sources_stale_when_probes_time_out(tmp_path, monkeypatch):
+def test_run_marks_sources_stale_when_probes_time_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # both probes STALE (None) -> the -x metrics are omitted and nothing republishes a
     # fresh timestamp; the file is still written (never a partial/false-green render).
     monkeypatch.setattr(nativeha, "probe", lambda cmd, timeout: None)
@@ -330,7 +336,9 @@ def test_run_marks_sources_stale_when_probes_time_out(tmp_path, monkeypatch):
     assert "last_write_timestamp" not in text  # nothing fresh
 
 
-def test_run_defaults_node_to_hostname_and_now_to_clock(tmp_path, monkeypatch):
+def test_run_defaults_node_to_hostname_and_now_to_clock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     xtext = (FIXTURES / "dspmq_nativeha_x.txt").read_text()
     monkeypatch.setattr(
         nativeha, "probe", lambda cmd, timeout: xtext if cmd[-1].endswith("-x") else None

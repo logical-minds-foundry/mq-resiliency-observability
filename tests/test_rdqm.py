@@ -1,9 +1,15 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from mqro.collectors import rdqm
 from mqro.config import Profile
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    import pytest
 
 FIXTURES = Path(__file__).parent / "fixtures" / "rdqm"
 
@@ -11,7 +17,7 @@ FIXTURES = Path(__file__).parent / "fixtures" / "rdqm"
 # ---------------------------------------------------------------------------
 # parse_rdqmstatus
 # ---------------------------------------------------------------------------
-def test_parse_rdqmstatus_extracts_local_block_and_per_member_status():
+def test_parse_rdqmstatus_extracts_local_block_and_per_member_status() -> None:
     # real capture from rdqm-a1 (the QM-running primary): full detail block + a2/a3 footers
     out = rdqm.parse_rdqmstatus((FIXTURES / "rdqmstatus_m.txt").read_text())
     assert out["node"] == "rdqm-a1"
@@ -30,7 +36,7 @@ def test_parse_rdqmstatus_extracts_local_block_and_per_member_status():
     assert out["members"]["rdqm-a2"] == {"ha_status": "Normal"}
 
 
-def test_parse_rdqmstatus_secondary_and_degraded_and_missing_fields():
+def test_parse_rdqmstatus_secondary_and_degraded_and_missing_fields() -> None:
     # a secondary node's view: QM running elsewhere, this node Secondary/Degraded, no DR/IP block
     text = (
         "Node:                rdqm-a2\n"
@@ -58,7 +64,7 @@ def test_parse_rdqmstatus_secondary_and_degraded_and_missing_fields():
     assert out["members"]["rdqm-a3"] == {"ha_status": "Not available"}
 
 
-def test_parse_rdqmstatus_empty_and_preamble_lines_fabricate_nothing():
+def test_parse_rdqmstatus_empty_and_preamble_lines_fabricate_nothing() -> None:
     # blank lines, a colon-less banner line, and a key before any Node: are all ignored;
     # nothing is fabricated (fail-loud), and unseen fields read None / Unknown.
     out = rdqm.parse_rdqmstatus("rdqmstatus for queue manager QMRDQM\n\nStray: value\n")
@@ -72,7 +78,7 @@ def test_parse_rdqmstatus_empty_and_preamble_lines_fabricate_nothing():
 # ---------------------------------------------------------------------------
 # render_rdqm_state_prom — HA/DR facets from rdqmstatus
 # ---------------------------------------------------------------------------
-def test_render_emits_owner_quorum_role_and_per_member_metrics():
+def test_render_emits_owner_quorum_role_and_per_member_metrics() -> None:
     status = {
         "node": "rdqm-a1",
         "qm_status": "Running",
@@ -126,7 +132,7 @@ def test_render_emits_owner_quorum_role_and_per_member_metrics():
     )
 
 
-def test_render_secondary_degraded_codes_and_resolves_remote_location():
+def test_render_secondary_degraded_codes_and_resolves_remote_location() -> None:
     # a secondary's report: Degraded (not Normal), QM not running locally, location -> a1,
     # DR role Secondary -> recovery code 3, DR status Degraded -> ok 0.
     status = {
@@ -163,7 +169,7 @@ def test_render_secondary_degraded_codes_and_resolves_remote_location():
     assert "last_write_timestamp" not in out  # empty fresh_sources
 
 
-def test_render_standby_primary_does_not_own_qm_or_publish_vip():
+def test_render_standby_primary_does_not_own_qm_or_publish_vip() -> None:
     # the DR-standby site's HA primary reports "HA current location: This node" and a configured
     # floating IP, but the QM is NOT running there. It must not be shown as the owner, nor
     # publish its (inactive) VIP — both belong only to the node actually running the QM (#287).
@@ -190,7 +196,7 @@ def test_render_standby_primary_does_not_own_qm_or_publish_vip():
     assert 'cluster_rdqm_location{node="rdqm-b2",kind="current",holder="rdqm-b2"} 1' in out
 
 
-def test_render_skips_see_pointer_dr_status():
+def test_render_skips_see_pointer_dr_status() -> None:
     # the non-QM-running nodes print `DR status: See <primary>` — a pointer, not a real status.
     # Treating it as != Normal would falsely drive the DR card to Degraded; skip it entirely so
     # only the authoritative node's real status (Normal/Disconnected/...) counts (#287).
@@ -214,7 +220,7 @@ def test_render_skips_see_pointer_dr_status():
     assert 'cluster_rdqm_dr_role{node="rdqm-a2",role="Primary"} 1' in out  # role IS real
 
 
-def test_render_unknown_role_and_absent_optional_blocks():
+def test_render_unknown_role_and_absent_optional_blocks() -> None:
     # no ha_role / no location / no DR: those metric families are omitted (never faked),
     # and an unknown role codes 0.
     status = {
@@ -242,7 +248,7 @@ def test_render_unknown_role_and_absent_optional_blocks():
     assert "cluster_rdqm_dr_status" not in out
 
 
-def test_render_current_location_without_running_publishes_location_only():
+def test_render_current_location_without_running_publishes_location_only() -> None:
     # a current location present but the QM not running here: the location series is still published
     # (the failback signal); cluster_resource_owner is withheld (only the running node owns it).
     status = {
@@ -269,7 +275,7 @@ def test_render_current_location_without_running_publishes_location_only():
 # ---------------------------------------------------------------------------
 # render_rdqm_state_prom — DRBD (imported parse_drbd) + Pacemaker (crm)
 # ---------------------------------------------------------------------------
-def test_render_projects_both_drbd_resources():
+def test_render_projects_both_drbd_resources() -> None:
     # reuse the shared drbd.parse_drbd for the HA (qmrdqm) + DR (qmrdqm.dr) resources
     from mqro.collectors.drbd import parse_drbd
 
@@ -288,7 +294,7 @@ def test_render_projects_both_drbd_resources():
     assert "cluster_quorate" not in out
 
 
-def test_parse_crm_banned_site_exposes_stopped_qm_and_infinity_failcount():
+def test_parse_crm_banned_site_exposes_stopped_qm_and_infinity_failcount() -> None:
     crm = rdqm.parse_crm((FIXTURES / "crm_mon.xml").read_text())
     assert crm["nodes"]["rdqm-b2"]["online"] is True
     # the QM application stack is Stopped everywhere on the banned site -> no node placement
@@ -301,14 +307,14 @@ def test_parse_crm_banned_site_exposes_stopped_qm_and_infinity_failcount():
     assert crm["failcount"]["rdqm-b3"] == 1000000
 
 
-def test_parse_crm_healthy_site_places_qm_and_zero_failcount():
+def test_parse_crm_healthy_site_places_qm_and_zero_failcount() -> None:
     crm = rdqm.parse_crm((FIXTURES / "crm_mon_healthy.xml").read_text())
     assert crm["roles"]["qmrdqm"]["rdqm-a1"] == "Started"  # QM running on a1
     assert crm["roles"]["p_drbd_qmrdqm"]["rdqm-a1"] == "Promoted"
     assert crm["failcount"].get("rdqm-a1", 0) == 0  # fail-count None -> 0
 
 
-def test_parse_crm_failcount_handles_infinity_string_garbage_and_missing():
+def test_parse_crm_failcount_handles_infinity_string_garbage_and_missing() -> None:
     # crm_mon may print the literal "INFINITY"; absent/garbage fail-counts read 0 (fail-loud:
     # a node we can't read a failcount for is assumed startable, not silently banned); a plain
     # integer parses as itself.
@@ -318,7 +324,7 @@ def test_parse_crm_failcount_handles_infinity_string_garbage_and_missing():
     assert rdqm._parse_failcount("42") == 42
 
 
-def test_parse_crm_without_resources_section_is_safe():
+def test_parse_crm_without_resources_section_is_safe() -> None:
     # a degenerate crm_mon (nodes only, no <resources>/<node_history>) must not crash and must
     # fabricate nothing — roles/failcount empty, nodes still read.
     crm = rdqm.parse_crm(
@@ -329,7 +335,7 @@ def test_parse_crm_without_resources_section_is_safe():
     assert crm["failcount"] == {}
 
 
-def test_render_pacemaker_metrics_expose_the_banned_qm():
+def test_render_pacemaker_metrics_expose_the_banned_qm() -> None:
     crm = rdqm.parse_crm((FIXTURES / "crm_mon.xml").read_text())
     out = rdqm.render_rdqm_state_prom(
         node="rdqm-b1", qm="QMRDQM", status=None, drbd=None, crm=crm, now=1, fresh_sources=("crm",)
@@ -352,7 +358,7 @@ def test_render_pacemaker_metrics_expose_the_banned_qm():
     assert 'cluster_rdqm_node_ready{node="rdqm-b1",member="rdqm-b1"} 0' in out
 
 
-def test_render_pacemaker_metrics_healthy_site_is_startable():
+def test_render_pacemaker_metrics_healthy_site_is_startable() -> None:
     crm = rdqm.parse_crm((FIXTURES / "crm_mon_healthy.xml").read_text())
     out = rdqm.render_rdqm_state_prom(
         node="rdqm-a1", qm="QMRDQM", status=None, drbd=None, crm=crm, now=1, fresh_sources=("crm",)
@@ -365,7 +371,7 @@ def test_render_pacemaker_metrics_healthy_site_is_startable():
     assert 'cluster_rdqm_node_ready{node="rdqm-a1",member="rdqm-a1"} 1' in out
 
 
-def test_render_pacemaker_offline_member_is_not_ready():
+def test_render_pacemaker_offline_member_is_not_ready() -> None:
     # an offline member (crm_mon online=false): pm_online 0, and node_ready 0 even though it is
     # startable (fail-count 0). Covers the online=False branch and the offline path of node_ready.
     crm = {
@@ -384,7 +390,7 @@ def test_render_pacemaker_offline_member_is_not_ready():
     assert 'cluster_rdqm_node_ready{node="rdqm-a1",member="rdqm-a1"} 0' in out  # offline
 
 
-def test_render_without_crm_emits_no_pacemaker_metrics():
+def test_render_without_crm_emits_no_pacemaker_metrics() -> None:
     out = rdqm.render_rdqm_state_prom(
         node="rdqm-a1", qm="QMRDQM", status=None, drbd=None, crm=None, now=1, fresh_sources=()
     )
@@ -395,10 +401,10 @@ def test_render_without_crm_emits_no_pacemaker_metrics():
 # ---------------------------------------------------------------------------
 # collect / run — probe wiring, freshness, and atomic textfile write
 # ---------------------------------------------------------------------------
-def _route_probe(rtext: str, dtext: str, crmtext: str):
+def _route_probe(rtext: str, dtext: str, crmtext: str) -> Callable[..., str | None]:
     """A fake base.probe routed by argv[0]: rdqmstatus / drbdsetup / crm_mon."""
 
-    def fake_probe(cmd, timeout, **_kw):
+    def fake_probe(cmd: list[str], timeout: int, **_kw: object) -> str | None:
         if "drbdsetup" in cmd[0]:
             return dtext
         if "crm_mon" in cmd[0]:
@@ -408,7 +414,7 @@ def _route_probe(rtext: str, dtext: str, crmtext: str):
     return fake_probe
 
 
-def test_collect_renders_every_fresh_source(monkeypatch):
+def test_collect_renders_every_fresh_source(monkeypatch: pytest.MonkeyPatch) -> None:
     rtext = (FIXTURES / "rdqmstatus_m.txt").read_text()
     dtext = (FIXTURES / "drbdsetup_status.txt").read_text()
     crmtext = (FIXTURES / "crm_mon_healthy.xml").read_text()
@@ -422,12 +428,12 @@ def test_collect_renders_every_fresh_source(monkeypatch):
     assert 'source="crm"' in body
 
 
-def test_collect_reads_rdqmstatus_with_merged_stderr(monkeypatch):
+def test_collect_reads_rdqmstatus_with_merged_stderr(monkeypatch: pytest.MonkeyPatch) -> None:
     # rdqmstatus writes its report to STDERR under the systemd timer, so its probe MUST merge
     # stderr (merge_stderr=True) or the parse sees an empty string; the other two must NOT.
     seen: dict[str, bool] = {}
 
-    def fake_probe(cmd, timeout, **kw):
+    def fake_probe(cmd: list[str], timeout: int, **kw: bool) -> str | None:
         seen[cmd[0]] = kw.get("merge_stderr", False)
         # only rdqmstatus returns a body (its report); the other two go STALE so their parsers
         # (which expect XML / drbd text) are never handed this rdqmstatus fixture.
@@ -440,7 +446,7 @@ def test_collect_reads_rdqmstatus_with_merged_stderr(monkeypatch):
     assert seen["crm_mon"] is False
 
 
-def test_collect_marks_sources_stale_when_probes_time_out(monkeypatch):
+def test_collect_marks_sources_stale_when_probes_time_out(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(rdqm, "probe", lambda cmd, timeout, **_kw: None)
     body = rdqm.collect("rdqm-a1", "QMRDQM", 1)
     assert "cluster_quorate" not in body  # rdqmstatus stale -> omitted
@@ -449,7 +455,7 @@ def test_collect_marks_sources_stale_when_probes_time_out(monkeypatch):
     assert "last_write_timestamp" not in body  # nothing fresh
 
 
-def test_run_writes_textfile_atomically(tmp_path, monkeypatch):
+def test_run_writes_textfile_atomically(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     rtext = (FIXTURES / "rdqmstatus_m.txt").read_text()
     dtext = (FIXTURES / "drbdsetup_status.txt").read_text()
     crmtext = (FIXTURES / "crm_mon_healthy.xml").read_text()
@@ -464,7 +470,9 @@ def test_run_writes_textfile_atomically(tmp_path, monkeypatch):
     assert not (tmp_path / "mqro_rdqm_state.prom.tmp").exists()  # atomic move cleaned up
 
 
-def test_run_defaults_node_to_hostname_and_now_to_clock(tmp_path, monkeypatch):
+def test_run_defaults_node_to_hostname_and_now_to_clock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     rtext = (FIXTURES / "rdqmstatus_m.txt").read_text()
     monkeypatch.setattr(
         rdqm, "probe", lambda cmd, timeout, **_kw: rtext if "rdqmstatus" in cmd[0] else None
